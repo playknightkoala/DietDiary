@@ -98,6 +98,15 @@ try {
   const s1 = state();
   check(`一次上傳 ${MAX_PHOTOS} 張＋expectedRevision → 200`, ok1.status === 200 && s1.photos === MAX_PHOTOS && s1.files === MAX_PHOTOS && s1.revision === 1);
 
+  // 舊 client 不帶 expectedRevision（multipart 裡沒有任何文字欄位）：相容行為不能被收緊的 limits 擋掉
+  const created2 = await fetch(`${BASE}/api/days/2026-08-08/entries`, { method: 'POST', headers: HJ, body: JSON.stringify({ meal: 'dinner' }) });
+  const entry2 = (await created2.json()) as { id: number };
+  const legacyForm = new FormData();
+  legacyForm.append('photos', JPEG, 'a.jpg');
+  const ok2 = await fetch(`${BASE}/api/entries/${entry2.id}/photos`, { method: 'POST', headers: H, body: legacyForm });
+  const ok2json = (await ok2.json()) as { photos?: string[]; revision?: number };
+  check('舊 client 不帶 expectedRevision 上傳 → 200', ok2.status === 200 && ok2json.photos?.length === 1 && ok2json.revision === 1);
+
   // ---- (4) 解碼器白名單（documentDataUri 是 InBody 報告進 sharp 的入口；失敗回 null）----
   const base = () => sharp({ create: { width: 8, height: 8, channels: 3, background: '#888' } });
   check('JPEG 可解碼', (await documentDataUri(await base().jpeg().toBuffer())) !== null);

@@ -23,6 +23,9 @@ from fastembed import TextEmbedding, ImageEmbedding
 TEXT_MODEL = os.environ.get("TEXT_MODEL", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2")
 IMAGE_MODEL = os.environ.get("IMAGE_MODEL", "Qdrant/clip-ViT-B-32-vision")
 
+# 允許解碼的圖片格式（餐點照片上傳時已限定 JPEG；PNG/WebP 留給相容用途）
+IMAGE_FORMATS = ("JPEG", "PNG", "WEBP")
+
 _models: dict = {}
 
 
@@ -71,7 +74,9 @@ def embed_image(req: ImageReq):
         imgs = []
         for b64 in req.images:
             raw = base64.b64decode(b64.split(",")[-1])
-            imgs.append(Image.open(io.BytesIO(raw)).convert("RGB"))
+            # 只解 JPEG/PNG/WebP（與後端 sharp 的解碼器白名單一致）：Pillow 預設會依內容嘗試數十種格式，
+            # 少開一個解碼器就少一個弱點曝露面
+            imgs.append(Image.open(io.BytesIO(raw), formats=IMAGE_FORMATS).convert("RGB"))
         vecs = [v.tolist() for v in _models["image"].embed(imgs)]
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=500, detail=f"image embed failed: {e}")
