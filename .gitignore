@@ -15,3 +15,6 @@ docker-data/
 .DS_Store
 *.log
 效能評估報告*.md
+
+# 正式機弱點盤點輸出（scripts/prod-report.sh）
+prod-report.txt

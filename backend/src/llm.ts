@@ -3,6 +3,12 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { UPLOAD_DIR, stripJpegExif } from './helpers.js';
 
+// 影像解碼器白名單（libvips 全域設定）：本專案只會處理 JPEG（餐點照片）與 JPEG/PNG/WebP（InBody 報告），
+// 其餘格式（HEIF/AVIF、SVG、GIF、TIFF…）一律不解碼。sharp 會依內容自動判斷格式，不看副檔名，
+// 少開一個解碼器就少一個第三方函式庫（libheif、librsvg…）的弱點曝露面
+sharp.block({ operation: ['VipsForeignLoad'] });
+sharp.unblock({ operation: ['VipsForeignLoadJpegBuffer', 'VipsForeignLoadPngBuffer', 'VipsForeignLoadWebpBuffer'] });
+
 // 對接 eland LLM Gateway（LiteLLM，OpenAI 相容）。Token 只存在後端，絕不外流到前端。
 // 需要的環境變數：
 //   LLM_TOKEN        （必填）呼叫 gateway 的 Bearer token

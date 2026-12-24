@@ -6,7 +6,7 @@ import path from 'node:path';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { FOOD_KEYS, MAX_PHOTOS, copyPhotoSchema, entryPatchSchema } from '../validation.js';
-import { ENTRY_COLS, UPLOAD_DIR, computeEntryFood, deletePhotoRatings, entryHasData, entryToJson, entryToJsonWithRatings, getEntryHistory, normalizeCustomItems, normalizeItems, notifyFollowers, parseFood, parseItems, parsePhotoCustoms, parsePhotoFoods, parsePhotos, stripJpegExif, unlinkPhoto, type CustomItem, type EntryItem, type EntryRow } from '../helpers.js';
+import { ENTRY_COLS, UPLOAD_DIR, computeEntryFood, deletePhotoRatings, entryHasData, entryToJson, entryToJsonWithRatings, getEntryHistory, isJpeg, normalizeCustomItems, normalizeItems, notifyFollowers, parseFood, parseItems, parsePhotoCustoms, parsePhotoFoods, parsePhotos, stripJpegExif, unlinkPhoto, type CustomItem, type EntryItem, type EntryRow } from '../helpers.js';
 import type { Food } from '../helpers.js';
 import { kbActive } from '../llm.js';
 import { kbUpsert } from '../kb.js';
@@ -15,7 +15,18 @@ export { UPLOAD_DIR };
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 2 * 1024 * 1024, files: MAX_PHOTOS },
+  // 這條路由只收 photos 檔案＋一個扁平文字欄位（expectedRevision）：把 multipart 的其餘自由度全部收緊，
+  // 特製的欄位名稱（深層巢狀 a[b][c]、超大陣列索引 a[4294967294]、大量欄位）一律在解析階段就拒絕
+  limits: {
+    fileSize: 2 * 1024 * 1024,
+    files: MAX_PHOTOS,
+    fields: 4,
+    parts: MAX_PHOTOS + 4,
+    fieldNameSize: 64,
+    fieldSize: 64,
+    fieldNestingDepth: 0,
+    fieldArrayIndexLimit: 0,
+  },
   fileFilter: (_req, file, cb) => {
     cb(null, file.mimetype === 'image/jpeg');
   },
@@ -302,6 +313,8 @@ entriesRouter.post('/:id/photos', upload.array('photos', MAX_PHOTOS), (req, res)
   if (!entry) return res.status(404).json({ error: 'not found' });
   const files = (req.files as Express.Multer.File[] | undefined) ?? [];
   if (!files.length) return res.status(400).json({ error: 'photo files required (jpeg)' });
+  // 驗 magic bytes（此時尚未寫入任何東西，拒絕＝零副作用）：mimetype 是 client 自報的，不可信
+  if (!files.every((f) => isJpeg(f.buffer))) return res.status(400).json({ error: 'photo files required (jpeg)' });
   // 樂觀鎖（multipart 文字欄位，字串型）：有提供就必須是非負整數，格式錯誤回 400
   const rawRev = (req.body as Record<string, unknown> | undefined)?.expectedRevision;
   let expectedRevision: number | undefined;

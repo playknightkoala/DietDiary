@@ -3,6 +3,7 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import multer from 'multer';
 import { authRouter } from './routes/auth.js';
 import { daysRouter } from './routes/days.js';
 import { entriesRouter, UPLOAD_DIR } from './routes/entries.js';
@@ -57,6 +58,10 @@ app.use(
 );
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  // multipart 超出上限或欄位名稱不合規（見 entries.ts 的 multer limits）是 client 的錯，不是伺服器故障
+  if (err instanceof multer.MulterError) {
+    return res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error: 'invalid upload' });
+  }
   console.error(err);
   res.status(500).json({ error: 'internal error' });
 });

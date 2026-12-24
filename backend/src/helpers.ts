@@ -225,6 +225,12 @@ export function parsePhotos(json: string): string[] {
   }
 }
 
+// 上傳內容必須真的是 JPEG（SOI＋下一個 marker 起始）：multer 的 fileFilter 只看得到 client 自報的
+// mimetype，光靠它擋不住「標成 image/jpeg 的其他格式」被存成 .jpg、之後再送進影像解碼器
+export function isJpeg(buf: Buffer): boolean {
+  return buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+}
+
 // 移除 JPEG 的 APP1（EXIF）段：
 // 1) LLM gateway 的圖片解析器遇到帶 EXIF 的 JPEG 會 500（實測同一張照片去 EXIF 即正常）
 // 2) 部分手機瀏覽器壓縮後仍留 EXIF，可能夾帶 GPS 等隱私資訊，存檔前一併去除
